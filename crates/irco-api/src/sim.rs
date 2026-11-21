@@ -392,7 +392,8 @@ mod tests {
             "Radiation hazard must be > 0 in solar_particle_event"
         );
 
-        // Zones arterial_tree (hematologic) and brain_spinal_cord (neurologic) must be > 0
+        // arterial_tree is the only blood-related mesh zone; the CSA sources list
+        // hematologic effects, so it carries the sourced exposure context.
         let arterial = res
             .body
             .iter()
@@ -406,18 +407,16 @@ mod tests {
         assert!(!arterial.sources.is_empty());
         assert!(!arterial.rule_ids.is_empty());
 
+        // No corpus passage links radiation to the brain: the zone must stay
+        // neutral instead of borrowing an unsourced neurological claim.
         let brain = res
             .body
             .iter()
             .find(|b| b.zone_id == "brain_spinal_cord")
             .unwrap();
-        assert!(
-            brain.level > 0,
-            "brain_spinal_cord must be > 0 in solar_particle_event"
-        );
-        assert!(brain.drivers.contains(&"radiation".to_string()));
-        assert!(!brain.sources.is_empty());
-        assert!(!brain.rule_ids.is_empty());
+        assert_eq!(brain.level, 0);
+        assert_eq!(brain.status, "no_documented_link");
+        assert!(brain.sources.is_empty());
 
         // Undocumented organs stay 0 with no_documented_link
         for id in ["liver", "kidneys", "intestines", "lungs"] {

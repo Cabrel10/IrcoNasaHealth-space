@@ -46,7 +46,8 @@
           ],
           "indicators": [
             "radiation_dose_daily"
-          ]
+          ],
+          "link_note": "Les sources CSA classent la radiation dans les systemes hematologique et oculaire; le maillage n'a pas de zone sanguine dediee, le reseau vasculaire sert de proxy d'exposition, pas de diagnostic."
         }
       ],
       "link_status": "sourced"
@@ -55,19 +56,8 @@
       "zone_id": "brain_spinal_cord",
       "name": "Encephalon & Spinal Cord",
       "system": "nervous",
-      "hazards": [
-        {
-          "hazard_id": "radiation",
-          "corpus_ids": [
-            "csa-space-radiation-effects",
-            "csa-radi-n2-monitoring"
-          ],
-          "indicators": [
-            "radiation_dose_daily"
-          ]
-        }
-      ],
-      "link_status": "sourced"
+      "hazards": [],
+      "link_status": "no_documented_link"
     },
     {
       "zone_id": "skull",
