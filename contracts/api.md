@@ -64,6 +64,8 @@ routes later in this draft. Business routes are versioned under `/api/v1`;
 | GET | `/api/v1/demo/replay` |
 | GET | `/api/v1/demo/scenario` |
 | POST | `/api/v1/demo/reset` |
+| GET | `/api/v1/body/zones` |
+| POST | `/api/v1/sim/environment` |
 
 Colab registration additionally requires `IRCO_COLAB_ADMIN_TOKEN`; when
 `IRCO_API_TOKEN` is configured, both tokens are required for registration and
@@ -1063,6 +1065,120 @@ All errors follow this format:
 | 429 | `rate_limited` | Too many requests |
 | 500 | `internal_error` | Server error |
 | 503 | `service_unavailable` | External dependency down (Colab, etc.) |
+
+---
+
+## 5. Body Simulation & Environmental Exposure
+
+### `GET /api/v1/body/zones`
+
+Return static 3D anatomical zone catalog with corpus-backed hazard links.
+
+**Response 200:**
+```json
+{
+  "version": "1.0.0",
+  "disclaimer": "Carte de contexte d'exposition, pas un diagnostic. Liens fondés sur le corpus documenté.",
+  "zones": [
+    {
+      "zone_id": "heart",
+      "name": "Heart & Great Vessels",
+      "system": "cardiovascular",
+      "hazards": [
+        {
+          "hazard_id": "altered_gravity",
+          "corpus_ids": [
+            "nasa-hrp-cardiovascular-risk",
+            "csa-iss-experiments-cardiovascular",
+            "nasa-hrp-ongoing-cipher"
+          ],
+          "indicators": ["heart_rate"]
+        }
+      ],
+      "link_status": "sourced"
+    },
+    {
+      "zone_id": "liver",
+      "name": "Liver",
+      "system": "organs",
+      "hazards": [],
+      "link_status": "no_documented_link"
+    }
+  ]
+}
+```
+
+---
+
+### `POST /api/v1/sim/environment`
+
+Compute deterministic environment-to-body simulation.
+
+**Request:**
+```json
+{
+  "preset": "solar_particle_event"
+}
+```
+
+Or individual input parameters:
+```json
+{
+  "radiation_dose": 3.5,
+  "co2_cabin": 420.0,
+  "isolation_days": 1.0,
+  "gravity_level": 1.0,
+  "exercise_minutes": 60.0
+}
+```
+
+**Response 200:**
+```json
+{
+  "label": "SIMULATED ENVIRONMENT",
+  "disclaimer": "Seuils illustratifs — pas un diagnostic clinique. Mode simulation environnementale.",
+  "environment": {
+    "radiation_dose": 3.5,
+    "co2_cabin": 420.0,
+    "isolation_days": 1.0,
+    "gravity_level": 1.0,
+    "exercise_minutes": 60.0
+  },
+  "hazards": [
+    { "id": "radiation", "level": 3 },
+    { "id": "isolation", "level": 0 },
+    { "id": "hostile_environment", "level": 0 },
+    { "id": "distance_from_earth", "level": 0 },
+    { "id": "altered_gravity", "level": 0 }
+  ],
+  "body": [
+    {
+      "zone_id": "arterial_tree",
+      "system": "cardiovascular",
+      "name": "Systemic Vascular Network",
+      "level": 3,
+      "drivers": ["radiation"],
+      "rule_ids": ["ENV_RAD_001"],
+      "sources": ["csa-evarm-dosimetry", "csa-radi-n2-monitoring", "csa-space-radiation-effects"],
+      "status": "sourced"
+    },
+    {
+      "zone_id": "liver",
+      "system": "organs",
+      "name": "Liver",
+      "level": 0,
+      "drivers": [],
+      "rule_ids": [],
+      "sources": [],
+      "status": "no_documented_link"
+    }
+  ]
+}
+```
+
+**Errors:**
+- `400 unknown_preset` — submitted preset is not recognized.
+- `400 parameter_out_of_range` — parameter value exceeds valid range.
 
 ---
 

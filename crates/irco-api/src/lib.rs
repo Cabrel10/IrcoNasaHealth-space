@@ -67,6 +67,7 @@ pub struct AppState {
     colab_registry_url: Option<String>,
     colab_registry_token: Option<String>,
     observation_updates: tokio::sync::broadcast::Sender<Value>,
+    sim_engine: Arc<sim::SimEngine>,
 }
 
 impl AppState {
@@ -86,6 +87,7 @@ impl AppState {
             colab_registry_url: None,
             colab_registry_token: None,
             observation_updates,
+            sim_engine: Arc::new(sim::SimEngine::default()),
         }
     }
 
@@ -150,7 +152,28 @@ impl AppState {
         if FsPath::new(&corpus_path).is_file() {
             state.knowledge = Arc::new(Some(KnowledgeBase::load_jsonl(corpus_path)?));
         }
+        let body_map_path =
+            env::var("IRCO_BODY_MAP_PATH").unwrap_or_else(|_| "data/body_map.json".to_owned());
+        let env_effects_path = env::var("IRCO_ENV_EFFECTS_PATH")
+            .unwrap_or_else(|_| "rules/environment_effects.json".to_owned());
+        if FsPath::new(&body_map_path).is_file() && FsPath::new(&env_effects_path).is_file() {
+            if let (Ok(bm_text), Ok(eff_text)) = (
+                std::fs::read_to_string(&body_map_path),
+                std::fs::read_to_string(&env_effects_path),
+            ) {
+                if let (Ok(bm_val), Ok(eff_val)) = (
+                    serde_json::from_str::<Value>(&bm_text),
+                    serde_json::from_str::<Value>(&eff_text),
+                ) {
+                    state.sim_engine = Arc::new(sim::SimEngine::new(eff_val, bm_val));
+                }
+            }
+        }
         Ok(state)
+    }
+
+    pub fn sim_engine(&self) -> &sim::SimEngine {
+        &self.sim_engine
     }
 }
 
@@ -693,6 +716,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/demo/replay", get(demo_replay))
         .route("/api/v1/demo/scenario", get(demo_replay))
         .route("/api/v1/demo/reset", post(demo_reset))
+        .route("/api/v1/body/zones", get(body_zones))
+        .route("/api/v1/sim/environment", post(sim_environment))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .layer(CorsLayer::permissive())
         .with_state(state)
@@ -3697,6 +3722,29 @@ async fn knowledge_indicator(
     }))
 }
 
+async fn body_zones(State(state): State<AppState>) -> Json<Value> {
+    Json(state.sim_engine().body_zones().clone())
+}
+
+async fn sim_environment(
+    State(state): State<AppState>,
+    request: Result<Json<sim::SimEnvironmentRequest>, JsonRejection>,
+) -> Result<Json<sim::SimEnvironmentResponse>, ApiError> {
+    let Json(request) = request.map_err(|error| {
+        api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_json",
+            &error.body_text(),
+            "Send valid JSON with simulation parameters or a preset name.",
+        )
+    })?;
+    state
+        .sim_engine()
+        .compute(&request)
+        .map(Json)
+        .map_err(|err| api_error(StatusCode::BAD_REQUEST, err.code, &err.message, err.hint))
+}
+
 fn api_error(status: StatusCode, code: &str, error: &str, hint: &str) -> ApiError {
     ApiError {
         status,
@@ -5352,6 +5400,170 @@ mod tests {
         assert_eq!(sources[0]["publisher"], "NASA HRP");
         assert_eq!(sources[0]["url"], "https://example.test/nasa/radiation");
         assert_eq!(sources[1]["id"], "csa-radiation-02");
+    }
+
+    #[tokio::test]
+    async fn body_zones_endpoint_returns_static_catalog() {
+        let response = test_app(None)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/body/zones")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["version"], "1.0.0");
+        let zones = result["zones"].as_array().unwrap();
+        assert_eq!(zones.len(), 20);
+        let heart = zones.iter().find(|z| z["zone_id"] == "heart").unwrap();
+        assert_eq!(heart["link_status"], "sourced");
+        assert_eq!(heart["system"], "cardiovascular");
+        let liver = zones.iter().find(|z| z["zone_id"] == "liver").unwrap();
+        assert_eq!(liver["link_status"], "no_documented_link");
+    }
+
+    #[tokio::test]
+    async fn sim_environment_endpoint_computes_deterministic_simulation() {
+        let app = test_app(None);
+        let req_body = serde_json::json!({
+            "preset": "solar_particle_event"
+        });
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(req_body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["label"], "SIMULATED ENVIRONMENT");
+        let rad = result["hazards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["id"] == "radiation")
+            .unwrap();
+        assert!(rad["level"].as_u64().unwrap() > 0);
+        let arterial = result["body"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["zone_id"] == "arterial_tree")
+            .unwrap();
+        assert!(arterial["level"].as_u64().unwrap() > 0);
+        assert_eq!(arterial["status"], "sourced");
+    }
+
+    #[tokio::test]
+    async fn sim_environment_rejects_unknown_preset_with_error_envelope() {
+        let response = test_app(None)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"preset": "unknown_preset"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let err: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(err["code"], "unknown_preset");
+        assert!(!err["error"].as_str().unwrap().is_empty());
+        assert!(!err["hint"].as_str().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn sim_environment_rejects_out_of_range_parameter() {
+        let response = test_app(None)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"radiation_dose": 999.0}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let err: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(err["code"], "parameter_out_of_range");
+    }
+
+    #[tokio::test]
+    async fn state_and_vigilance_remain_identical_before_and_after_sim_call() {
+        let app = test_app(None);
+
+        let res_state_before = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/state?data_class=synthetic")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body_before = axum::body::to_bytes(res_state_before.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        let res_sim = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"preset": "solar_particle_event"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_sim.status(), axum::http::StatusCode::OK);
+
+        let res_state_after = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/state?data_class=synthetic")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body_after = axum::body::to_bytes(res_state_after.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        assert_eq!(body_before, body_after);
     }
 
     #[tokio::test]

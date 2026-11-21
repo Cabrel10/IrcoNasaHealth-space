@@ -65,6 +65,16 @@ pub struct SimValidationError {
     pub hint: &'static str,
 }
 
+impl Default for SimEngine {
+    fn default() -> Self {
+        let effects_str = include_str!("../../../rules/environment_effects.json");
+        let body_map_str = include_str!("../../../data/body_map.json");
+        let effects_val: Value = serde_json::from_str(effects_str).unwrap();
+        let body_map_val: Value = serde_json::from_str(body_map_str).unwrap();
+        Self::new(effects_val, body_map_val)
+    }
+}
+
 impl SimEngine {
     pub fn new(effects_doc: Value, body_map_doc: Value) -> Self {
         Self {

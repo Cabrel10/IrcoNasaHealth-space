@@ -2423,6 +2423,267 @@
           }
         }
       }
+    },
+    "/api/v1/body/zones": {
+      "get": {
+        "operationId": "getBodyZones",
+        "summary": "Static body map zone catalog",
+        "description": "Returns static anatomical zones, linked hazards, and corpus provenance.",
+        "responses": {
+          "200": {
+            "description": "Static body zones definition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "disclaimer",
+                    "zones"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "disclaimer": {
+                      "type": "string"
+                    },
+                    "zones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "zone_id",
+                          "name",
+                          "system",
+                          "hazards",
+                          "link_status"
+                        ],
+                        "properties": {
+                          "zone_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "system": {
+                            "type": "string"
+                          },
+                          "hazards": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "hazard_id",
+                                "corpus_ids",
+                                "indicators"
+                              ],
+                              "properties": {
+                                "hazard_id": {
+                                  "type": "string"
+                                },
+                                "corpus_ids": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "indicators": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "link_status": {
+                            "type": "string",
+                            "enum": [
+                              "sourced",
+                              "no_documented_link"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sim/environment": {
+      "post": {
+        "operationId": "postSimEnvironment",
+        "summary": "Compute deterministic environment-to-body simulation",
+        "description": "Evaluates environment inputs or presets against deterministic rules to produce hazard and body zone exposure levels.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "radiation_dose": {
+                    "type": "number"
+                  },
+                  "co2_cabin": {
+                    "type": "number"
+                  },
+                  "isolation_days": {
+                    "type": "number"
+                  },
+                  "gravity_level": {
+                    "type": "number"
+                  },
+                  "exercise_minutes": {
+                    "type": "number"
+                  },
+                  "preset": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deterministic simulation result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "disclaimer",
+                    "environment",
+                    "hazards",
+                    "body"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "disclaimer": {
+                      "type": "string"
+                    },
+                    "environment": {
+                      "type": "object",
+                      "required": [
+                        "radiation_dose",
+                        "co2_cabin",
+                        "isolation_days",
+                        "gravity_level",
+                        "exercise_minutes"
+                      ],
+                      "properties": {
+                        "radiation_dose": {
+                          "type": "number"
+                        },
+                        "co2_cabin": {
+                          "type": "number"
+                        },
+                        "isolation_days": {
+                          "type": "number"
+                        },
+                        "gravity_level": {
+                          "type": "number"
+                        },
+                        "exercise_minutes": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "hazards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "level"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "level": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "body": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "zone_id",
+                          "system",
+                          "name",
+                          "level",
+                          "drivers",
+                          "rule_ids",
+                          "sources",
+                          "status"
+                        ],
+                        "properties": {
+                          "zone_id": {
+                            "type": "string"
+                          },
+                          "system": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "level": {
+                            "type": "integer"
+                          },
+                          "drivers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "rule_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error or invalid preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
