@@ -52,3 +52,35 @@ jobs:
           python tests/test_acquire_data.py -v
           python tests/test_pivot_builder.py -v
           python tests/test_import_pivot.py -v
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --bin irco-api
+      - name: Build the dashboard and test it against an isolated API
+        shell: bash
+        run: |
+          IRCO_DATABASE_PATH="$RUNNER_TEMP/irco-ci.sqlite" IRCO_HOST=127.0.0.1 IRCO_PORT=3081 target/debug/irco-api &
+          api=$!
+          cd frontend
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npx vite --host 127.0.0.1 --port 5173 --strictPort &
+          one=$!
+          npx vite --host 127.0.0.1 --port 5174 --strictPort &
+          two=$!
+          trap 'kill "$api" "$one" "$two" 2>/dev/null || true' EXIT
+          for port in 3081 5173 5174; do
+            curl -fsS --retry 12 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" -o /dev/null
+          done
+          npx playwright test --retries=0
