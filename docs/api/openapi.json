@@ -1244,28 +1244,34 @@
                   "hazards": [
                     {
                       "id": "radiation",
-                      "level": "no_data",
-                      "indicators": []
+                      "level": "green",
+                      "indicators": [
+                        "radiation_dose_daily"
+                      ]
                     },
                     {
                       "id": "isolation",
-                      "level": "no_data",
+                      "level": "green",
                       "indicators": []
                     },
                     {
                       "id": "hostile_environment",
-                      "level": "no_data",
-                      "indicators": []
+                      "level": "green",
+                      "indicators": [
+                        "co2_cabin"
+                      ]
                     },
                     {
                       "id": "distance_from_earth",
-                      "level": "no_data",
+                      "level": "green",
                       "indicators": []
                     },
                     {
                       "id": "altered_gravity",
-                      "level": "no_data",
-                      "indicators": []
+                      "level": "green",
+                      "indicators": [
+                        "exercise_duration"
+                      ]
                     }
                   ],
                   "routine": {

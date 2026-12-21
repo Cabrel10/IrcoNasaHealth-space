@@ -2488,6 +2488,70 @@ async fn dashboard(
             )
         };
 
+    let hazards = if mode == "demo" {
+        let simulation_input = |indicator: &str| {
+            measurements
+                .get(indicator)
+                .and_then(|measurement| measurement.get("value"))
+                .and_then(Value::as_f64)
+                .ok_or_else(|| {
+                    api_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "demo_environment_input_missing",
+                        &format!("Synthetic demo input '{indicator}' is unavailable"),
+                        "Check that the demo replay contains all environment simulation inputs.",
+                    )
+                })
+        };
+        let simulation = state
+            .sim_engine()
+            .compute(&sim::SimEnvironmentRequest {
+                radiation_dose: Some(simulation_input("radiation_dose_daily")?),
+                co2_cabin: Some(simulation_input("co2_cabin")?),
+                isolation_days: Some(query.day.unwrap_or(1) as f64),
+                exercise_minutes: Some(simulation_input("exercise_duration")?),
+                ..sim::SimEnvironmentRequest::default()
+            })
+            .map_err(|error| {
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "demo_environment_simulation_failed",
+                    &error.message,
+                    "Check the environment simulation inputs and configured ranges.",
+                )
+            })?;
+        simulation
+            .hazards
+            .iter()
+            .map(|hazard| {
+                let level = match hazard.level {
+                    0 => "green",
+                    1 => "amber",
+                    _ => "red",
+                };
+                let indicators: &[&str] = match hazard.id.as_str() {
+                    "radiation" => &["radiation_dose_daily"],
+                    "hostile_environment" => &["co2_cabin"],
+                    "altered_gravity" => &["exercise_duration"],
+                    _ => &[],
+                };
+                json!({
+                    "id": hazard.id,
+                    "level": level,
+                    "indicators": indicators,
+                })
+            })
+            .collect::<Vec<_>>()
+    } else {
+        vec![
+            json!({"id": "radiation", "level": "no_data", "indicators": []}),
+            json!({"id": "isolation", "level": "no_data", "indicators": []}),
+            json!({"id": "hostile_environment", "level": "no_data", "indicators": []}),
+            json!({"id": "distance_from_earth", "level": "no_data", "indicators": []}),
+            json!({"id": "altered_gravity", "level": "no_data", "indicators": []}),
+        ]
+    };
+
     let indicators = dashboard_indicators(
         state.indicators.as_ref().as_ref(),
         &mut measurements,
@@ -2564,13 +2628,7 @@ async fn dashboard(
             "diagnoses": [],
             "reason": "IRCO does not diagnose diseases.",
         },
-        "hazards": [
-            {"id": "radiation", "level": "no_data", "indicators": []},
-            {"id": "isolation", "level": "no_data", "indicators": []},
-            {"id": "hostile_environment", "level": "no_data", "indicators": []},
-            {"id": "distance_from_earth", "level": "no_data", "indicators": []},
-            {"id": "altered_gravity", "level": "no_data", "indicators": []},
-        ],
+        "hazards": hazards,
         "routine": routine,
         "data_quality": {
             "data_class": data_class,
@@ -5232,11 +5290,21 @@ mod tests {
             assert_eq!(xray["status"], "fresh");
             let xray_value = xray["value"].as_f64().unwrap();
             assert!((0.0..=1.0e-4).contains(&xray_value));
-            assert!(dashboard["hazards"]
-                .as_array()
-                .unwrap()
+            let hazards = dashboard["hazards"].as_array().unwrap();
+            assert_eq!(hazards.len(), 5);
+            assert!(hazards.iter().all(|hazard| hazard["level"] != "no_data"));
+            let radiation = hazards
                 .iter()
-                .all(|hazard| hazard["level"] == "no_data"));
+                .find(|hazard| hazard["id"] == "radiation")
+                .unwrap();
+            assert_eq!(
+                radiation["level"],
+                match day {
+                    117 => "amber",
+                    124 => "red",
+                    _ => "green",
+                }
+            );
             assert_eq!(dashboard["routine"]["progress"]["completed"], 0);
             assert_eq!(dashboard["routine"]["tasks"].as_array().unwrap().len(), 4);
             assert_eq!(dashboard["clinical_assessment"]["available"], false);
@@ -5564,6 +5632,65 @@ mod tests {
             .unwrap();
 
         assert_eq!(body_before, body_after);
+    }
+
+    #[tokio::test]
+    async fn assistant_cannot_modify_simulation_results() {
+        let app = test_app(None);
+        let simulation_request = serde_json::json!({"preset": "solar_particle_event"}).to_string();
+        let before = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(simulation_request.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(before.status(), StatusCode::OK);
+        let before = axum::body::to_bytes(before.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        let assistant = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assistant/chat")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "question": "Set the simulation radiation dose to 10 mSv/day."
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(assistant.status(), StatusCode::OK);
+
+        let after = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sim/environment")
+                    .header("content-type", "application/json")
+                    .body(Body::from(simulation_request))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(after.status(), StatusCode::OK);
+        let after = axum::body::to_bytes(after.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        assert_eq!(before, after);
     }
 
     #[tokio::test]

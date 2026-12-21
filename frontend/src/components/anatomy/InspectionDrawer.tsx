@@ -2,16 +2,22 @@ import { useState } from 'react';
 import { X, Sparkles, Loader2, BookOpen } from 'lucide-react';
 import { ANATOMICAL_CATALOG } from '@/anatomy/catalog';
 import { ANATOMICAL_SYSTEMS } from '@/anatomy/types';
-import { api } from '@/services/api';
+import { api, type KnowledgeSource, type SimBodyZone } from '@/services/api';
 
 interface InspectionDrawerProps {
   partId: string | null;
+  simulationZone?: SimBodyZone;
+  sourcesById?: Record<string, KnowledgeSource>;
+  sourcesStatus?: 'loading' | 'ready' | 'error';
   onClose: () => void;
   onIsolateSystem: (system: (typeof ANATOMICAL_SYSTEMS)[number]['id']) => void;
 }
 
 export function InspectionDrawer({
   partId,
+  simulationZone,
+  sourcesById = {},
+  sourcesStatus = 'loading',
   onClose,
   onIsolateSystem,
 }: InspectionDrawerProps) {
@@ -106,6 +112,71 @@ export function InspectionDrawer({
           <span className="text-right text-slate-200">{info.innervation}</span>
         </div>
       </div>
+
+      {simulationZone && (
+        <section
+          aria-label="Environmental simulation result"
+          data-testid="simulation-zone-details"
+          className="mt-3 rounded-lg border border-amber-400/25 bg-amber-950/20 p-2.5 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-mono font-bold uppercase text-amber-200">
+              SIMULATED ENVIRONMENT
+            </h3>
+            <span className="font-mono text-amber-100">
+              LEVEL {simulationZone.level}
+            </span>
+          </div>
+          {simulationZone.status === 'no_documented_link' ? (
+            <p className="mt-1 text-slate-300">No documented body-zone link; no effect is shown.</p>
+          ) : (
+            <>
+              {simulationZone.drivers.length > 0 && (
+                <p className="mt-1 text-slate-300">
+                  Drivers: {simulationZone.drivers.join(', ')}
+                </p>
+              )}
+              {simulationZone.rule_ids.length > 0 && (
+                <p className="mt-1 text-slate-300">
+                  Rules: {simulationZone.rule_ids.join(', ')}
+                </p>
+              )}
+              {simulationZone.sources.length > 0 && (
+                <div className="mt-2 border-t border-amber-400/15 pt-1.5">
+                  <p className="mb-1 text-slate-400">Evidence sources</p>
+                  {sourcesStatus === 'loading' ? (
+                    <p className="text-slate-400">Loading source details…</p>
+                  ) : sourcesStatus === 'error' ? (
+                    <p role="status" className="text-amber-200">Source details unavailable.</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {simulationZone.sources.map((sourceId) => {
+                        const source = sourcesById[sourceId];
+                        return (
+                          <li key={sourceId}>
+                            {source ? (
+                              <a
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-cyan-300 underline underline-offset-2"
+                              >
+                                {source.title}
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">{sourceId} · source unavailable</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {/* AI Explanation Accordion / Section */}
       {showAi && (

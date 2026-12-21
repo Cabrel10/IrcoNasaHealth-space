@@ -13,7 +13,10 @@ import type {
   LayerVisibilityState,
 } from '@/anatomy/types';
 import { LANDMARKS } from '@/anatomy/proportions';
-import { createSystemMaterialRegistry } from '@/anatomy/materials';
+import {
+  createSystemMaterialRegistry,
+  type MaterialRegistry,
+} from '@/anatomy/materials';
 import { buildSkeletalSystem } from '@/anatomy/buildSkeletal';
 import { buildOrgansSystem } from '@/anatomy/buildOrgans';
 import { buildMuscularSystem } from '@/anatomy/buildMuscular';
@@ -33,6 +36,7 @@ interface AnatomyViewportProps {
   cameraPreset: CameraPresetId;
   presetTrigger: number;
   selectedPartId: string | null;
+  zoneLevels?: Record<string, number>;
   diagnostics?: DiagnosticState;
   hideChrome?: boolean;
   onSelectPart: (partId: string | null) => void;
@@ -66,6 +70,7 @@ export function AnatomyViewport({
   cameraPreset,
   presetTrigger,
   selectedPartId,
+  zoneLevels = {},
   diagnostics,
   hideChrome = false,
   onSelectPart,
@@ -79,6 +84,8 @@ export function AnatomyViewport({
   const bpmRef = useRef(heartRateBpm);
   const flowRef = useRef(flowSpeed);
   const selectedRef = useRef(selectedPartId);
+  const zoneLevelsRef = useRef(zoneLevels);
+  const materialRegistryRef = useRef<MaterialRegistry | null>(null);
   const diagnosticsRef = useRef(diagnostics);
   const hoveredRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectPart);
@@ -97,6 +104,7 @@ export function AnatomyViewport({
   bpmRef.current = heartRateBpm;
   flowRef.current = flowSpeed;
   selectedRef.current = selectedPartId;
+  zoneLevelsRef.current = zoneLevels;
   diagnosticsRef.current = diagnostics;
   onSelectRef.current = onSelectPart;
   onHoverRef.current = onHoverPart;
@@ -107,6 +115,10 @@ export function AnatomyViewport({
     presetTargetRef.current.target.set(...cfg.target);
     presetTargetRef.current.active = true;
   }, [cameraPreset, presetTrigger]);
+
+  useEffect(() => {
+    materialRegistryRef.current?.updateSimulationLevels(zoneLevels);
+  }, [zoneLevels]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -223,6 +235,8 @@ export function AnatomyViewport({
     // 6. Build Anatomical Systems & Diagnostic Stage
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
     const materials = createSystemMaterialRegistry(maxAnisotropy);
+    materialRegistryRef.current = materials;
+    materials.updateSimulationLevels(zoneLevelsRef.current);
 
     const stage = buildDiagnosticStage(maxAnisotropy);
     scene.add(stage.group);
@@ -639,6 +653,7 @@ export function AnatomyViewport({
       envTarget.dispose();
       allGeometries.forEach((g) => g.dispose());
       materials.dispose();
+      materialRegistryRef.current = null;
       stage.dispose();
       diagnosticOverlays.dispose();
       silhouetteModel.dispose();

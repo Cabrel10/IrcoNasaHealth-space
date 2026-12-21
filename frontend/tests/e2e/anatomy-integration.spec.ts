@@ -110,4 +110,30 @@ test.describe('3D Anatomical Explorer Integration', () => {
     await expect(drawer).toContainText(/Heart & Great Vessels/i);
     await expect(drawer.getByRole('button', { name: /Demander une explication/i })).toBeVisible();
   });
+
+  test('environment presets update sourced anatomy zones and show clickable evidence', async ({ page }) => {
+    await page.goto(APP_BASE);
+    await page.getByRole('button', { name: /3D Anatomy Explorer/i }).click();
+
+    const controls = page.getByTestId('simulation-controls');
+    await expect(controls).toBeVisible({ timeout: 30000 });
+    await expect(controls).toContainText('SIMULATED');
+    await expect(controls).toContainText('Grey = no documented link');
+    await expect(controls.getByTestId('simulation-no-zone-effects')).toBeVisible();
+
+    await controls.getByTestId('simulation-preset').selectOption('solar_particle_event');
+    const activeZone = controls.getByRole('button', {
+      name: /Inspect Systemic Vascular Network/i,
+    });
+    await expect(activeZone).toBeVisible({ timeout: 15000 });
+    await expect(activeZone).toContainText('LEVEL 3');
+    await activeZone.click();
+
+    const drawer = page.getByTestId('simulation-zone-details');
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText('ENV_RAD_001');
+    const source = drawer.getByRole('link').first();
+    await expect(source).toBeVisible();
+    await expect(source).toHaveAttribute('href', /^https?:\/\//);
+  });
 });

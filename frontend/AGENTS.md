@@ -318,3 +318,24 @@ Tests : `cargo test -p irco-api` 34 passed; `cargo test -p irco-knowledge`
 `npx playwright test app-real-data` → **15 passed (2.4m)**. Notes : Colab non
 enregistré au moment du test (`ai_available:false`, provider
 `extractive_fallback`) — le script documente la registration exacte.
+
+### 2026-11-21 10:16 — Début
+**Agent :** Copilot CLI · **Tâche :** Intégration de la simulation environnementale à l’anatomie
+Je prends la tâche, je la code. Portée : `AnatomyView`, composants anatomiques, service API et tests frontend liés à la simulation.
+
+### 2026-11-27 21:45 — Début
+**Agent :** Copilot CLI · **Tâche :** Déploiement direct IRCO et SABRE par ports
+Je prends la tâche, je la déploie. Portée : accès direct IRCO sur 5174 et SABRE sur 19090, sans reverse proxy.
+
+### 2026-11-27 21:58 — Fin
+**Agent :** Copilot CLI · **Tâche :** Déploiement direct IRCO et SABRE par ports
+IRCO est servi en build statique par Vite Preview sur 0.0.0.0:5174; son API reste sur 127.0.0.1:3081 et passe par le proxy Vite. SABRE gateway est publié sur 0.0.0.0:19090. Les deux configurations nginx correspondantes sont désactivées; services IRCO activés via systemd utilisateur.
+Vérifications : `npm run build` réussi; IRCO frontend et API renvoient 200 depuis l’adresse publique; SABRE `/healthz` renvoie 200 depuis l’extérieur, `/v1/providers` renvoie 401 sans clé et 200 avec clé; gateway healthy. Playwright a été interrompu par l’environnement, aucun résultat de suite n’est revendiqué.
+
+### 2026-11-27 22:00 — Début
+**Agent :** Copilot CLI · **Tâche :** Corriger l’accès direct IRCO par port
+Je prends la tâche, je la corrige. Portée : vérifier les ports HTTP/HTTPS effectivement utilisés par le navigateur et rendre IRCO accessible sur le port attendu.
+
+### 2026-11-27 22:01 — Fin
+**Agent :** Copilot CLI · **Tâche :** Corriger l’accès direct IRCO par port
+Diagnostic confirmé : le navigateur a été dirigé vers `https://192.0.2.1:5173`, port non publié et sans service TLS. Le site IRCO sert du HTTP direct sur 5174. Vérifié depuis une sonde externe : `http://192.0.2.1:5174/` répond 200; `/api/v1/health` répond 200. Aucun changement de service nécessaire; indiquer explicitement le schéma HTTP et le port 5174.

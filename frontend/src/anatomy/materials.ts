@@ -43,6 +43,7 @@ export interface MaterialRegistry {
     opacity: number,
   ) => void;
   updatePartHighlight: (hoveredId: string | null, selectedId: string | null) => void;
+  updateSimulationLevels: (levels: Record<string, number>) => void;
   dispose: () => void;
 }
 
@@ -991,6 +992,31 @@ export function createSystemMaterialRegistry(maxAnisotropy: number): MaterialReg
     }
   }
 
+  const simulationBaseColors = new WeakMap<
+    THREE.MeshStandardMaterial,
+    { color: THREE.Color; emissive: THREE.Color }
+  >();
+  const simulationAmber = new THREE.Color('#f59e0b');
+  const simulationRed = new THREE.Color('#ef4444');
+
+  function updateSimulationLevels(levels: Record<string, number>) {
+    for (const handle of handles) {
+      if (!(handle.material instanceof THREE.MeshStandardMaterial)) continue;
+      const material = handle.material;
+      let base = simulationBaseColors.get(material);
+      if (!base) {
+        base = { color: material.color.clone(), emissive: material.emissive.clone() };
+        simulationBaseColors.set(material, base);
+      }
+
+      const level = levels[handle.partId] ?? 0;
+      const tint = level >= 2 ? simulationRed : simulationAmber;
+      const blend = level > 0 ? 0.48 : 0;
+      material.color.copy(base.color).lerp(tint, blend);
+      material.emissive.copy(base.emissive).lerp(tint, level > 0 ? 0.72 : 0);
+    }
+  }
+
   function dispose() {
     for (let i = 0; i < handles.length; i++) {
       handles[i].material.dispose();
@@ -1018,6 +1044,7 @@ export function createSystemMaterialRegistry(maxAnisotropy: number): MaterialReg
     getNodeMaterial: () => nodeMaterial,
     updateSystemOpacity,
     updatePartHighlight,
+    updateSimulationLevels,
     dispose,
   };
 }

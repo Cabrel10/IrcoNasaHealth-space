@@ -607,11 +607,11 @@ paths:
                   diagnoses: []
                   reason: IRCO does not diagnose diseases.
                 hazards:
-                  - { id: radiation, level: no_data, indicators: [] }
-                  - { id: isolation, level: no_data, indicators: [] }
-                  - { id: hostile_environment, level: no_data, indicators: [] }
-                  - { id: distance_from_earth, level: no_data, indicators: [] }
-                  - { id: altered_gravity, level: no_data, indicators: [] }
+                  - { id: radiation, level: green, indicators: [radiation_dose_daily] }
+                  - { id: isolation, level: green, indicators: [] }
+                  - { id: hostile_environment, level: green, indicators: [co2_cabin] }
+                  - { id: distance_from_earth, level: green, indicators: [] }
+                  - { id: altered_gravity, level: green, indicators: [exercise_duration] }
                 routine:
                   subject_id: A-01
                   date: "2026-01-01"

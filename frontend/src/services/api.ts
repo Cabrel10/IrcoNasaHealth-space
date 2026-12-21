@@ -77,6 +77,59 @@ export interface DashboardHazard {
   indicators: string[];
 }
 
+export interface SimEnvironmentRequest {
+  radiation_dose?: number;
+  co2_cabin?: number;
+  isolation_days?: number;
+  gravity_level?: number;
+  exercise_minutes?: number;
+  preset?: string;
+}
+
+export interface SimBodyZone {
+  zone_id: string;
+  system: string;
+  name: string;
+  level: number;
+  drivers: string[];
+  rule_ids: string[];
+  sources: string[];
+  status: string;
+}
+
+export interface BodyZoneDefinition {
+  zone_id: string;
+  name: string;
+  system: string;
+  link_status: string;
+  hazards: Array<{
+    hazard_id: string;
+    corpus_ids: string[];
+    indicators?: string[];
+    link_note?: string;
+  }>;
+}
+
+export interface BodyZoneCatalog {
+  version: string;
+  disclaimer: string;
+  zones: BodyZoneDefinition[];
+}
+
+export interface SimEnvironmentResponse {
+  label: string;
+  disclaimer: string;
+  environment: {
+    radiation_dose: number;
+    co2_cabin: number;
+    isolation_days: number;
+    gravity_level: number;
+    exercise_minutes: number;
+  };
+  hazards: Array<{ id: string; level: number }>;
+  body: SimBodyZone[];
+}
+
 export interface DashboardResponse {
   mode: string;
   subject_id: string;
@@ -239,6 +292,14 @@ export const api = {
     }),
 
   demoScenarios: () => fetchJSON<DemoScenario[]>('/demo/scenarios'),
+
+  bodyZones: () => fetchJSON<BodyZoneCatalog>('/body/zones'),
+
+  simulateEnvironment: (data: SimEnvironmentRequest) =>
+    fetchJSON<SimEnvironmentResponse>('/sim/environment', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 
   knowledgeSources: () =>
     fetchJSON<{ available: boolean; documents: number; sources: KnowledgeSource[] }>(
