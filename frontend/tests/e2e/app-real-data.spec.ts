@@ -258,7 +258,10 @@ test('Sources view lists the 11 curated documents with their real publisher URLs
     'https://www.nasa.gov/hrp/hazards/',
   );
 
-  // Opening a citation must reach the publisher URL (new tab).
+  // Confirm the browser targets the publisher in a new tab without relying on its availability.
+  await page.context().route(/^https:\/\/([a-z0-9-]+\.)*asc-csa\.gc\.ca\//i, route =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Publisher test</title>' })
+  );
   const [popup] = await Promise.all([
     page.waitForEvent('popup'),
     page.getByTestId('source-link-csa-radi-n2-monitoring').click(),
